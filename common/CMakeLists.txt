@@ -14,6 +14,9 @@ set(OAN_COMMON_SOURCES
         ../peer/peer_conf.h
         ControlTransaction.cpp
         ControlTransaction.h
+        RoutingTransaction.cpp
+        RoutingTransaction.h
+        RoutingStructs.h
 )
 
 if(EMBEDDED_BUILD)

@@ -11,31 +11,13 @@
 #include "packet_structs.h"
 #include "ControlTransaction.h"
 #include "NetworkMapper.h"
+#include "RoutingStructs.h"
+#include "RoutingTransaction.h"
 
 #include <functional>
 #include <optional>
 #include <list>
 #include <algorithm>
-
-struct OutboundAudioRoute {
-    uint8_t source_channel;
-    uint16_t destination_uid;
-};
-
-struct InboundAudioRoute {
-    uint8_t source_channel;
-    uint16_t source_uid;
-    uint8_t local_channel;
-};
-
-struct RouteNode {
-    uint8_t channel;
-    uint16_t uid;
-
-    inline bool operator==(const RouteNode& other) const {
-        return channel == other.channel && uid == other.uid;
-    }
-};
 
 class AudioRouter {
 public:
@@ -64,9 +46,9 @@ public:
 
     void create_inbound_route(uint8_t source_channel, uint16_t source_uid, uint8_t local_channel);
     void create_outbound_route(uint8_t source_channel, uint16_t destination_uid);
-    void create_global_route(const RouteNode& source, const RouteNode& destination);
-    void remote_create_outbound_route(uint16_t remote_dev, uint8_t source_channel, uint16_t destination_uid);
-    void remote_create_inbound_route(uint16_t remote_dev, uint8_t source_channel, uint16_t source_uid, uint8_t remote_channel);
+    bool create_global_route(const RouteNode& source, const RouteNode& destination);
+    std::shared_ptr<ControlTransaction> remote_create_outbound_route(uint16_t remote_dev, uint8_t source_channel, uint16_t destination_uid);
+    std::shared_ptr<ControlTransaction> remote_create_inbound_route(uint16_t remote_dev, uint8_t source_channel, uint16_t source_uid, uint8_t remote_channel);
 
     void clear_all_routes();
 
@@ -75,9 +57,13 @@ public:
     std::optional<RouteNode> get_inbound_node_from_local_channel(uint8_t local_channel);
 
     bool ack_transaction(uint16_t transaction_id);
+
+    std::optional<std::shared_ptr<RoutingTransaction>> find_routing_transaction_by_id(uint16_t tr_id);
 private:
     void process_control_routing_packet(const ControlRoutePacket& pck, uint16_t originator);
     uint16_t get_new_transaction_id();
+
+    void control_response_process(const ControlResponsePacket& pck, const LowLatHeader& hdr);
 
     std::unique_ptr<LowLatSocket> m_audio_iface;
     std::unique_ptr<LowLatSocket> m_control_iface;
@@ -88,7 +74,9 @@ private:
     std::shared_ptr<NetworkMapper> m_nmapper;
     std::vector<OutboundAudioRoute> m_outbound_routes;
     std::vector<InboundAudioRoute> m_inbound_routes;
-    std::list<std::unique_ptr<ControlTransaction>> m_control_transactions;
+
+    std::list<std::shared_ptr<ControlTransaction>> m_control_transactions;
+    std::list<std::shared_ptr<RoutingTransaction>> m_routing_transactions;
 
     uint16_t m_transaction_tracker;
 protected:
