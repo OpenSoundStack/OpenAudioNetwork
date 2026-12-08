@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstring>
 #include <vector>
+#include <cassert>
 
 enum class ControlTransactionState {
     CTR_INIT,
@@ -27,6 +28,12 @@ public:
     void set_transaction_payload(const T& data) {
         m_payload.resize(sizeof(data));
         memcpy(m_payload.data(), (void*)&data, sizeof(T));
+    }
+
+    template<class T>
+    T* get_transaction_payload() {
+        assert(sizeof(T) == m_payload.size() && "Type mismatch");
+        return reinterpret_cast<T*>(m_payload.data());
     }
 
     void set_transaction_sent();

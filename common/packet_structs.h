@@ -204,7 +204,7 @@ struct ControlAudioRoute {
     uint16_t dest_device_uid;   /** Audio destination device uid */
     uint16_t transaction_id;    /** Transaction identifier */
     ControlRouteCommand cmd;    /** Routing operation */
-};
+} __attribute__((packed));
 
 /**
  * @struct ControlResponse

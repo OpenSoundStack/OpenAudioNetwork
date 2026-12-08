@@ -218,7 +218,7 @@ bool AudioRouter::create_global_route(const RouteNode& source, const RouteNode& 
             destination.uid
         );
 
-        routing_tr->set_outbound_tr(out_tr);
+        routing_tr->push_outbound_tr(out_tr);
     }
 
     if (destination.uid == m_self_uid) {
@@ -232,10 +232,12 @@ bool AudioRouter::create_global_route(const RouteNode& source, const RouteNode& 
             destination.channel
         );
 
-        routing_tr->set_inbound_tr(in_tr);
+        routing_tr->push_inbound_tr(in_tr);
     }
 
     m_routing_transactions.push_back(routing_tr);
+    step_routing_transaction_process(routing_tr);
+
     return routing_tr->is_transaction_complete();
 }
 
@@ -255,27 +257,38 @@ std::optional<RouteNode> AudioRouter::get_inbound_node_from_local_channel(uint8_
 }
 
 std::shared_ptr<ControlTransaction> AudioRouter::remote_create_outbound_route(uint16_t remote_dev, uint8_t source_channel, uint16_t destination_uid) {
-    auto tr_id = get_new_transaction_id();
-    auto transaction = std::make_shared<ControlTransaction>(tr_id);
+    auto transaction = create_control_transaction();
 
     ControlRoutePacket crp{};
     crp.header.type = PacketType::CONTROL_ROUTING;
     crp.packet_data.cmd = ControlRouteCommand::CTRL_ROUTE_CREATE_OUTBOUND;
     crp.packet_data.source_channel = source_channel;
     crp.packet_data.dest_device_uid = destination_uid;
-    crp.packet_data.transaction_id = tr_id;
+    crp.packet_data.transaction_id = transaction->get_transaction_id();
 
     transaction->set_transaction_payload(crp);
-    m_control_transactions.emplace_back(transaction);
-
-    m_control_iface->send_data(crp, remote_dev);
+    //transaction->set_transaction_sent();
+    //m_control_iface->send_data(crp, remote_dev);
 
     return transaction;
 }
 
+std::shared_ptr<ControlTransaction> AudioRouter::remote_delete_outbound_route(uint16_t remote_dev, uint8_t source_channel, uint16_t destination_uid) {
+    auto transaction = create_control_transaction();
+
+    ControlRoutePacket crp{};
+    crp.header.type = PacketType::CONTROL_ROUTING;
+    crp.packet_data.cmd = ControlRouteCommand::CTRL_ROUTE_DELETE_OUTBOUND;
+    crp.packet_data.source_channel = source_channel;
+    crp.packet_data.dest_device_uid = destination_uid;
+    crp.packet_data.transaction_id = transaction->get_transaction_id();
+
+    transaction->set_transaction_payload(crp);
+    return transaction;
+}
+
 std::shared_ptr<ControlTransaction> AudioRouter::remote_create_inbound_route(uint16_t remote_dev, uint8_t source_channel, uint16_t source_uid, uint8_t remote_channel) {
-    auto tr_id = get_new_transaction_id();
-    auto transaction = std::make_shared<ControlTransaction>(tr_id);
+    auto transaction = create_control_transaction();
 
     ControlRoutePacket crp{};
     crp.header.type = PacketType::CONTROL_ROUTING;
@@ -283,14 +296,27 @@ std::shared_ptr<ControlTransaction> AudioRouter::remote_create_inbound_route(uin
     crp.packet_data.source_channel = source_channel;
     crp.packet_data.source_device_uid = source_uid;
     crp.packet_data.dest_channel = remote_channel;
-    crp.packet_data.transaction_id = tr_id;
+    crp.packet_data.transaction_id = transaction->get_transaction_id();
 
     transaction->set_transaction_payload(crp);
+    //transaction->set_transaction_sent();
+    //send_control_packet(crp, remote_dev);
 
-    transaction->set_transaction_sent();
-    m_control_transactions.emplace_back(transaction);
-    send_control_packet(crp, remote_dev);
+    return transaction;
+}
 
+std::shared_ptr<ControlTransaction> AudioRouter::remote_delete_inbound_route(uint16_t remote_dev, uint8_t source_channel, uint16_t source_uid, uint8_t remote_channel) {
+    auto transaction = create_control_transaction();
+
+    ControlRoutePacket crp{};
+    crp.header.type = PacketType::CONTROL_ROUTING;
+    crp.packet_data.cmd = ControlRouteCommand::CTRL_ROUTE_DELETE_INBOUND;
+    crp.packet_data.source_channel = source_channel;
+    crp.packet_data.source_device_uid = source_uid;
+    crp.packet_data.dest_channel = remote_channel;
+    crp.packet_data.transaction_id = transaction->get_transaction_id();
+
+    transaction->set_transaction_payload(crp);
     return transaction;
 }
 
@@ -373,4 +399,97 @@ std::optional<std::shared_ptr<RoutingTransaction> > AudioRouter::find_routing_tr
     }
 
     return {};
+}
+
+bool AudioRouter::move_global_route(const RouteNode &to, const RouteNode &old_source, const RouteNode &new_source) {
+    auto routing_tr = create_routing_transaction(new_source, to);
+
+    // Modify inbound rule
+    InboundAudioRoute new_inbound_rule{};
+    new_inbound_rule.local_channel = to.channel;
+    new_inbound_rule.source_channel = new_source.channel;
+    new_inbound_rule.source_uid = new_source.uid;
+
+    InboundAudioRoute old_inbound_rule{};
+    old_inbound_rule.local_channel = to.channel;
+    old_inbound_rule.source_channel = new_source.channel;
+    old_inbound_rule.source_uid = new_source.uid;
+
+    if (to.uid == m_self_uid) {
+        // We're doing things locally
+        modify_inbound_route(old_inbound_rule, new_inbound_rule);
+    } else {
+        prepare_remote_modify_inbound_route(routing_tr, old_inbound_rule, new_inbound_rule);
+    }
+
+    // Modify outbound rule
+    if (old_source.uid == m_self_uid && new_source.uid == m_self_uid) {
+
+    } else {
+
+    }
+
+    return routing_tr->is_transaction_complete();
+}
+
+void AudioRouter::modify_inbound_route(const InboundAudioRoute &old_route, const InboundAudioRoute &new_route) {
+    auto it = std::find_if(m_inbound_routes.begin(), m_inbound_routes.end(), [old_route](const InboundAudioRoute& pred) {
+        return
+            old_route.local_channel == pred.local_channel &&
+            old_route.source_channel == pred.source_channel &&
+            old_route.source_uid == pred.source_uid;
+    });
+
+    if (it == m_inbound_routes.end()) {
+        return;
+    } else {
+        *it = new_route;
+    }
+}
+
+void AudioRouter::prepare_remote_modify_inbound_route(std::shared_ptr<RoutingTransaction> routing_tr, const InboundAudioRoute &old_route, const InboundAudioRoute &new_route) {
+    auto tr_delete_rule_inb = remote_delete_inbound_route(
+        routing_tr->get_dest().uid,
+        old_route.local_channel,
+        old_route.source_uid,
+        old_route.source_channel
+    );
+
+    routing_tr->push_inbound_tr(tr_delete_rule_inb);
+
+    auto tr_create_rule_inb = remote_create_inbound_route(
+        routing_tr->get_dest().uid,
+        new_route.local_channel,
+        new_route.source_uid,
+        new_route.source_channel
+    );
+    routing_tr->push_inbound_tr(tr_create_rule_inb);
+}
+
+std::shared_ptr<ControlTransaction> AudioRouter::create_control_transaction() {
+    auto tr_id = get_new_transaction_id();
+    auto tr = std::make_shared<ControlTransaction>(tr_id);
+    m_control_transactions.push_back(tr);
+
+    return tr;
+}
+
+std::shared_ptr<RoutingTransaction> AudioRouter::create_routing_transaction(const RouteNode& source, const RouteNode& dest) {
+    auto rtr = std::make_shared<RoutingTransaction>(source, dest);
+    m_routing_transactions.push_back(rtr);
+
+    return rtr;
+}
+
+void AudioRouter::step_routing_transaction_process(std::shared_ptr<RoutingTransaction> rtr) {
+    auto i_tr = rtr->get_next_inbound_tr();
+    auto o_tr = rtr->get_next_outbound_tr();
+
+    if (i_tr.has_value()) {
+        send_transaction<ControlRoutePacket>(i_tr.value(), rtr->get_dest().uid);
+    }
+
+    if (o_tr.has_value()) {
+        send_transaction<ControlRoutePacket>(o_tr.value(), rtr->get_source().uid);
+    }
 }

@@ -9,31 +9,38 @@ RoutingTransaction::RoutingTransaction(const RouteNode &source, const RouteNode 
 
 }
 
-void RoutingTransaction::set_inbound_tr(const std::shared_ptr<ControlTransaction> &transaction) {
-    m_inbound = transaction;
+void RoutingTransaction::push_inbound_tr(const std::shared_ptr<ControlTransaction> &transaction) {
+    m_inbound.push_back(transaction);
 }
 
-void RoutingTransaction::set_outbound_tr(const std::shared_ptr<ControlTransaction> &transaction) {
-    m_outbound = transaction;
+void RoutingTransaction::push_outbound_tr(const std::shared_ptr<ControlTransaction> &transaction) {
+    m_outbound.push_back(transaction);
 }
 
 bool RoutingTransaction::is_transaction_complete() const {
     bool complete = true;
 
-    if (m_inbound.has_value()) {
-        complete &= m_inbound.value()->get_transaction_state() == ControlTransactionState::CTR_ACK;
+    for (auto& i : m_inbound) {
+        complete &= i->get_transaction_state() == ControlTransactionState::CTR_ACK;
     }
 
-    if (m_outbound.has_value()) {
-        complete &= m_outbound.value()->get_transaction_state() == ControlTransactionState::CTR_ACK;
+    for (auto& o : m_outbound) {
+        complete &= o->get_transaction_state() == ControlTransactionState::CTR_ACK;
     }
 
     return complete;
 }
 
 bool RoutingTransaction::has_transaction_id(uint16_t tr_id) const {
-    return (m_inbound.has_value() && (m_inbound.value()->get_transaction_id() == tr_id)) ||
-           (m_outbound.has_value() && (m_outbound.value()->get_transaction_id() == tr_id));
+    auto ib_it = std::find_if(m_inbound.begin(), m_inbound.end(), [tr_id](const std::shared_ptr<ControlTransaction>& pred) {
+        return tr_id == pred->get_transaction_id();
+    });
+
+    auto ob_it = std::find_if(m_outbound.begin(), m_outbound.end(), [tr_id](const std::shared_ptr<ControlTransaction>& pred) {
+        return tr_id == pred->get_transaction_id();
+    });
+
+    return (ib_it != m_inbound.end()) || (ob_it != m_outbound.end());
 }
 
 RouteNode RoutingTransaction::get_source() {
@@ -42,4 +49,28 @@ RouteNode RoutingTransaction::get_source() {
 
 RouteNode RoutingTransaction::get_dest() {
     return m_dest;
+}
+
+std::optional<std::shared_ptr<ControlTransaction>> RoutingTransaction::get_front_internal(std::list<std::shared_ptr<ControlTransaction>>& list) {
+    if (list.empty()) {
+        return {};
+    }
+
+    return list.front();
+}
+
+std::optional<std::shared_ptr<ControlTransaction> > RoutingTransaction::get_next_inbound_tr() {
+    return get_front_internal(m_inbound);
+}
+
+std::optional<std::shared_ptr<ControlTransaction> > RoutingTransaction::get_next_outbound_tr() {
+    return get_front_internal(m_outbound);
+}
+
+void RoutingTransaction::pop_front_inbound_tr() {
+    m_inbound.pop_front();
+}
+
+void RoutingTransaction::pop_front_outbount_tr() {
+    m_outbound.pop_front();
 }
