@@ -47,6 +47,9 @@ public:
     void create_inbound_route(uint8_t source_channel, uint16_t source_uid, uint8_t local_channel);
     void create_outbound_route(uint8_t source_channel, uint16_t destination_uid);
 
+    bool delete_inbound_route(uint8_t source_channel, uint16_t source_uid, uint8_t local_channel);
+    bool delete_outbound_route(uint8_t source_channel, uint16_t destination_uid);
+
     std::shared_ptr<ControlTransaction> remote_create_outbound_route(uint16_t remote_dev, uint8_t source_channel, uint16_t destination_uid);
     std::shared_ptr<ControlTransaction> remote_create_inbound_route(uint16_t remote_dev, uint8_t source_channel, uint16_t source_uid, uint8_t remote_channel);
 
@@ -55,6 +58,9 @@ public:
 
     void modify_inbound_route(const InboundAudioRoute& old_route, const InboundAudioRoute& new_route);
     void prepare_remote_modify_inbound_route(std::shared_ptr<RoutingTransaction> routing_tr, const InboundAudioRoute& old_route, const InboundAudioRoute& new_route);
+
+    void modify_outbound_route(const OutboundAudioRoute& old_route, const OutboundAudioRoute& new_route);
+    void prepare_remote_modify_outbound_route(std::shared_ptr<RoutingTransaction> routing_tr, const OutboundAudioRoute& old_route, const OutboundAudioRoute& new_route);
 
     bool create_global_route(const RouteNode& source, const RouteNode& destination);
     bool move_global_route(const RouteNode &to, const RouteNode &old_source, const RouteNode &new_source);

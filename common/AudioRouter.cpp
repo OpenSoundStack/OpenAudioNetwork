@@ -352,8 +352,17 @@ void AudioRouter::process_control_routing_packet(const ControlRoutePacket &pck, 
             );
             break;
         case ControlRouteCommand::CTRL_ROUTE_DELETE_OUTBOUND:
+            delete_outbound_route(
+                pck.packet_data.source_channel,
+                pck.packet_data.dest_device_uid
+            );
             break;
         case ControlRouteCommand::CTRL_ROUTE_DELETE_INBOUND:
+            delete_inbound_route(
+                pck.packet_data.source_channel,
+                pck.packet_data.source_device_uid,
+                pck.packet_data.dest_channel
+            );
             break;
         default:
             break;
@@ -382,6 +391,14 @@ bool AudioRouter::ack_transaction(uint16_t transaction_id) {
 void AudioRouter::control_response_process(const ControlResponsePacket &pck, const LowLatHeader &hdr) {
     if (pck.packet_data.response == ControlResponseCode::ROUTE_OK) {
         ack_transaction(pck.packet_data.pid);
+
+        auto rtr = find_routing_transaction_by_id(pck.packet_data.pid);
+        if (rtr.has_value() && !rtr.value()->is_transaction_complete()) {
+            rtr.value()->pop_if_ack();
+            step_routing_transaction_process(rtr.value());
+        } else if (rtr.value()->is_transaction_complete()) {
+            std::cout << "Routing transaction success !!" << std::endl;
+        }
     }
 }
 
@@ -429,16 +446,12 @@ bool AudioRouter::move_global_route(const RouteNode &to, const RouteNode &old_so
 
     }
 
+    step_routing_transaction_process(routing_tr);
     return routing_tr->is_transaction_complete();
 }
 
 void AudioRouter::modify_inbound_route(const InboundAudioRoute &old_route, const InboundAudioRoute &new_route) {
-    auto it = std::find_if(m_inbound_routes.begin(), m_inbound_routes.end(), [old_route](const InboundAudioRoute& pred) {
-        return
-            old_route.local_channel == pred.local_channel &&
-            old_route.source_channel == pred.source_channel &&
-            old_route.source_uid == pred.source_uid;
-    });
+    auto it = std::find(m_inbound_routes.begin(), m_inbound_routes.end(), old_route);
 
     if (it == m_inbound_routes.end()) {
         return;
@@ -464,6 +477,34 @@ void AudioRouter::prepare_remote_modify_inbound_route(std::shared_ptr<RoutingTra
         new_route.source_channel
     );
     routing_tr->push_inbound_tr(tr_create_rule_inb);
+}
+
+void AudioRouter::modify_outbound_route(const OutboundAudioRoute &old_route, const OutboundAudioRoute &new_route) {
+    auto it = std::find(m_outbound_routes.begin(), m_outbound_routes.end(), old_route);
+
+    if (it == m_outbound_routes.end()) {
+        return;
+    } else {
+        *it = new_route;
+    }
+}
+
+void AudioRouter::prepare_remote_modify_outbound_route(std::shared_ptr<RoutingTransaction> routing_tr, const OutboundAudioRoute &old_route, const OutboundAudioRoute &new_route) {
+    auto tr_delete_rule_oub = remote_delete_outbound_route(
+        routing_tr->get_source().uid,
+        old_route.source_channel,
+        old_route.destination_uid
+    );
+
+    routing_tr->push_outbound_tr(tr_delete_rule_oub);
+
+    auto tr_create_rule_oub = remote_create_outbound_route(
+        routing_tr->get_source().uid,
+        new_route.source_channel,
+        new_route.destination_uid
+    );
+
+    routing_tr->push_outbound_tr(tr_create_rule_oub);
 }
 
 std::shared_ptr<ControlTransaction> AudioRouter::create_control_transaction() {
@@ -492,4 +533,37 @@ void AudioRouter::step_routing_transaction_process(std::shared_ptr<RoutingTransa
     if (o_tr.has_value()) {
         send_transaction<ControlRoutePacket>(o_tr.value(), rtr->get_source().uid);
     }
+}
+
+bool AudioRouter::delete_inbound_route(uint8_t source_channel, uint16_t source_uid, uint8_t local_channel) {
+    InboundAudioRoute old_route{};
+    old_route.source_channel = source_channel;
+    old_route.source_uid = source_uid;
+    old_route.local_channel = local_channel;
+
+    auto count = erase(m_inbound_routes, old_route);
+    assert(count <= 1 && "We should not have duplicate routes");
+
+#ifndef __ZEPHYR__
+    std::cout << "Deleted inbound route : Stream (channel " <<
+       (int)source_channel << ", device " << (int)source_uid << ")" <<
+       " locally routed to self channel " << (int)local_channel << std::endl;
+#endif // __ZEPHYR__
+
+    return count != 0;
+}
+
+bool AudioRouter::delete_outbound_route(uint8_t source_channel, uint16_t destination_uid) {
+    OutboundAudioRoute old_route{};
+    old_route.source_channel = source_channel;
+    old_route.destination_uid = destination_uid;
+
+    auto count = erase(m_outbound_routes, old_route);
+    assert(count <= 1 && "We should not have duplicates routes");
+
+#ifndef __ZEPHYR__
+    std::cout << "Deleted outbound route : Channel " << (int)source_channel << " routed to device " << (int)destination_uid << std::endl;
+#endif // __ZEPHYR__
+
+    return count != 0;
 }

@@ -74,3 +74,16 @@ void RoutingTransaction::pop_front_inbound_tr() {
 void RoutingTransaction::pop_front_outbount_tr() {
     m_outbound.pop_front();
 }
+
+void RoutingTransaction::pop_if_ack() {
+    auto outb = get_next_outbound_tr();
+    auto inb = get_next_inbound_tr();
+
+    if (outb.has_value() && outb.value()->get_transaction_state() == ControlTransactionState::CTR_ACK) {
+        pop_front_outbount_tr();
+    }
+
+    if (inb.has_value() && inb.value()->get_transaction_state() == ControlTransactionState::CTR_ACK) {
+        pop_front_inbound_tr();
+    }
+}

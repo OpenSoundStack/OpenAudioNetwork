@@ -34,6 +34,7 @@ public:
 
     void pop_front_inbound_tr();
     void pop_front_outbount_tr();
+    void pop_if_ack();
 
 private:
     static std::optional<std::shared_ptr<ControlTransaction>> get_front_internal(std::list<std::shared_ptr<ControlTransaction>>& list);
