@@ -444,11 +444,11 @@ bool AudioRouter::move_global_route(const RouteNode &to, const RouteNode &old_so
 
     // Modify outbound rule
     OutboundAudioRoute old_outbound_rule{};
-    old_outbound_rule.destination_uid = old_source.uid;
+    old_outbound_rule.destination_uid = to.uid;
     old_outbound_rule.source_channel = old_source.channel;
 
     OutboundAudioRoute new_outbound_rule{};
-    new_outbound_rule.destination_uid = new_source.uid;
+    new_outbound_rule.destination_uid = to.uid;
     new_outbound_rule.source_channel = new_source.channel;
 
     if (old_source.uid == m_self_uid && new_source.uid == m_self_uid) {
