@@ -11,7 +11,6 @@
 #include <list>
 #include <optional>
 #include <algorithm>
-#include <mutex>
 
 #include "ControlTransaction.h"
 #include "RoutingStructs.h"
@@ -45,8 +44,6 @@ private:
 
     RouteNode m_source;
     RouteNode m_dest;
-
-    std::mutex m_obj_sync;
 };
 
 

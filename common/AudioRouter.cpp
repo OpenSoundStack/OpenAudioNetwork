@@ -397,7 +397,9 @@ void AudioRouter::control_response_process(const ControlResponsePacket &pck, con
             rtr.value()->pop_if_ack();
             step_routing_transaction_process(rtr.value());
         } else if (rtr.value()->is_transaction_complete()) {
+#ifndef __ZEPHYR__
             std::cout << "Routing transaction success !!" << std::endl;
+#endif // __ZEPHYR__
         }
     }
 }
