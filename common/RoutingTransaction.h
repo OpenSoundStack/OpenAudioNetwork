@@ -11,6 +11,7 @@
 #include <list>
 #include <optional>
 #include <algorithm>
+#include <mutex>
 
 #include "ControlTransaction.h"
 #include "RoutingStructs.h"
@@ -37,13 +38,15 @@ public:
     void pop_if_ack();
 
 private:
-    static std::optional<std::shared_ptr<ControlTransaction>> get_front_internal(std::list<std::shared_ptr<ControlTransaction>>& list);
+    std::optional<std::shared_ptr<ControlTransaction>> get_front_internal(std::list<std::shared_ptr<ControlTransaction>>& list);
 
     std::list<std::shared_ptr<ControlTransaction>> m_inbound;
     std::list<std::shared_ptr<ControlTransaction>> m_outbound;
 
     RouteNode m_source;
     RouteNode m_dest;
+
+    std::mutex m_obj_sync;
 };
 
 

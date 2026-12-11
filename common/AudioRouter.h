@@ -83,7 +83,7 @@ private:
 
     template<class T>
     void send_transaction(const std::shared_ptr<ControlTransaction>& transaction, uint16_t dest_uid) {
-        if (transaction->get_transaction_state() != ControlTransactionState::CTR_ACK) {
+        if (transaction->can_send()) {
             auto* pck = transaction->get_transaction_payload<T>();
             send_control_packet(pck[0], dest_uid);
             transaction->set_transaction_sent();

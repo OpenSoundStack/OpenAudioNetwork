@@ -52,11 +52,13 @@ RouteNode RoutingTransaction::get_dest() {
 }
 
 std::optional<std::shared_ptr<ControlTransaction>> RoutingTransaction::get_front_internal(std::list<std::shared_ptr<ControlTransaction>>& list) {
-    if (list.empty()) {
-        return {};
+    for (auto& e : list) {
+        if (e->can_send()) {
+            return e;
+        }
     }
 
-    return list.front();
+    return {};
 }
 
 std::optional<std::shared_ptr<ControlTransaction> > RoutingTransaction::get_next_inbound_tr() {
@@ -68,11 +70,11 @@ std::optional<std::shared_ptr<ControlTransaction> > RoutingTransaction::get_next
 }
 
 void RoutingTransaction::pop_front_inbound_tr() {
-    m_inbound.pop_front();
+    //m_inbound.pop_front();
 }
 
 void RoutingTransaction::pop_front_outbount_tr() {
-    m_outbound.pop_front();
+    //m_outbound.pop_front();
 }
 
 void RoutingTransaction::pop_if_ack() {

@@ -24,10 +24,16 @@ void ControlTransaction::update_transaction() {
 
 }
 
-ControlTransactionState ControlTransaction::get_transaction_state() const {
+ControlTransactionState ControlTransaction::get_transaction_state() {
     return m_tr_state;
 }
 
 uint16_t ControlTransaction::get_transaction_id() const {
     return m_tr_id;
+}
+
+bool ControlTransaction::can_send() {
+    auto state = get_transaction_state();
+    return state != ControlTransactionState::CTR_ACK &&
+            state != ControlTransactionState::CTR_SENT;
 }

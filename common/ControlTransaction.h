@@ -40,8 +40,10 @@ public:
     void update_transaction();
     void ack_transaction();
 
-    ControlTransactionState get_transaction_state() const;
+    ControlTransactionState get_transaction_state();
     uint16_t get_transaction_id() const;
+
+    bool can_send();
 private:
     uint16_t m_tr_id;
     ControlTransactionState m_tr_state;

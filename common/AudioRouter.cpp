@@ -421,6 +421,9 @@ std::optional<std::shared_ptr<RoutingTransaction> > AudioRouter::find_routing_tr
 bool AudioRouter::move_global_route(const RouteNode &to, const RouteNode &old_source, const RouteNode &new_source) {
     auto routing_tr = create_routing_transaction(new_source, to);
 
+    // TODO: Adapt singular transaction to know its recipient uid as a routing change
+    // can happen accross 4 devices at most
+
     // Modify inbound rule
     InboundAudioRoute new_inbound_rule{};
     new_inbound_rule.local_channel = to.channel;
@@ -440,10 +443,18 @@ bool AudioRouter::move_global_route(const RouteNode &to, const RouteNode &old_so
     }
 
     // Modify outbound rule
+    OutboundAudioRoute old_outbound_rule{};
+    old_outbound_rule.destination_uid = old_source.uid;
+    old_outbound_rule.source_channel = old_source.channel;
+
+    OutboundAudioRoute new_outbound_rule{};
+    new_outbound_rule.destination_uid = new_source.uid;
+    new_outbound_rule.source_channel = new_source.channel;
+
     if (old_source.uid == m_self_uid && new_source.uid == m_self_uid) {
-
+        modify_outbound_route(old_outbound_rule, new_outbound_rule);
     } else {
-
+        prepare_remote_modify_outbound_route(routing_tr, old_outbound_rule, new_outbound_rule);
     }
 
     step_routing_transaction_process(routing_tr);
