@@ -432,8 +432,8 @@ bool AudioRouter::move_global_route(const RouteNode &to, const RouteNode &old_so
 
     InboundAudioRoute old_inbound_rule{};
     old_inbound_rule.local_channel = to.channel;
-    old_inbound_rule.source_channel = new_source.channel;
-    old_inbound_rule.source_uid = new_source.uid;
+    old_inbound_rule.source_channel = old_source.channel;
+    old_inbound_rule.source_uid = old_source.uid;
 
     if (to.uid == m_self_uid) {
         // We're doing things locally
@@ -474,18 +474,18 @@ void AudioRouter::modify_inbound_route(const InboundAudioRoute &old_route, const
 void AudioRouter::prepare_remote_modify_inbound_route(std::shared_ptr<RoutingTransaction> routing_tr, const InboundAudioRoute &old_route, const InboundAudioRoute &new_route) {
     auto tr_delete_rule_inb = remote_delete_inbound_route(
         routing_tr->get_dest().uid,
-        old_route.local_channel,
+        old_route.source_channel,
         old_route.source_uid,
-        old_route.source_channel
+        old_route.local_channel
     );
 
     routing_tr->push_inbound_tr(tr_delete_rule_inb);
 
     auto tr_create_rule_inb = remote_create_inbound_route(
         routing_tr->get_dest().uid,
-        new_route.local_channel,
+        new_route.source_channel,
         new_route.source_uid,
-        new_route.source_channel
+        new_route.local_channel
     );
     routing_tr->push_inbound_tr(tr_create_rule_inb);
 }
@@ -556,9 +556,15 @@ bool AudioRouter::delete_inbound_route(uint8_t source_channel, uint16_t source_u
     assert(count <= 1 && "We should not have duplicate routes");
 
 #ifndef __ZEPHYR__
-    std::cout << "Deleted inbound route : Stream (channel " <<
-       (int)source_channel << ", device " << (int)source_uid << ")" <<
-       " locally routed to self channel " << (int)local_channel << std::endl;
+    if (count != 0) {
+        std::cout << "Deleted inbound route : Stream (channel " <<
+           (int)source_channel << ", device " << (int)source_uid << ")" <<
+           " locally routed to self channel " << (int)local_channel << std::endl;
+    } else {
+        std::cout << "Cannot delete non-existent route ! Stream (channel " <<
+           (int)source_channel << ", device " << (int)source_uid << ")" <<
+           " locally routed to self channel " << (int)local_channel << std::endl;
+    }
 #endif // __ZEPHYR__
 
     return count != 0;
